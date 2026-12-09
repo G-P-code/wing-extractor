@@ -8,6 +8,7 @@ Splits Behringer WING SD card (X-LIVE) recordings into individual WAV tracks, wi
 - **One read pass:** all tracks are written at once. Multi-file recordings (split at 4 GB) are joined automatically.
 - **Named tracks and stereo pairs:** type the names, paste a whole column from Excel or Notes with ⌘V, import a `tracks.txt`, or import them from a WING `.snap`. `X.L` + `X.R` become one stereo file. Name sets can be saved as presets.
 - **Preview before you extract:** the *File* column shows exactly which files will be created.
+- **Free-space check:** you are warned before extracting if the destination is too small.
 - **Skip silent tracks** (optional): unused channels are not saved. This covers digital silence and inputs that carry only preamp noise.
 - **SD card aware:** an inserted card with an `X_LIVE` folder is picked up automatically, and ⏏ ejects it.
 - **64-channel recordings from two cards:** see [below](#64-channel-recordings-two-cards).
@@ -32,7 +33,7 @@ Or right-click the app → **Open**, or go to **System Settings → Privacy & Se
 
 1. Insert the SD card, or choose or drag in an `X_LIVE` folder or a single recording folder.
 2. Tick the recordings to extract.
-3. Set channel names and stereo pairs, or pick a preset.
+3. Set channel names and stereo pairs. You can pick a preset, or import names from a `tracks.txt` or a WING `.snap` from the **⋯** menu. The **Names** list shows which preset or file the names came from.
 4. Choose a destination and press **Extract**.
 
 Each recording goes into its own folder. A `<recording>_tracks.txt` file next to that folder lists the extracted files:
@@ -73,7 +74,7 @@ One name per line, in channel order. Lines starting with `#` are ignored. Consec
 
 The **Console** column shows which console channel each track came from, for example `Ch 6`. Hover over it to see the whole route, for example `A 8 → Ch 6 “Bass”`.
 
-The names are only right if the snapshot matches the console when the recording was made, so check them in the table before extracting.
+The names are only right if the snapshot matches the console when the recording was made, so check them in the table before extracting. Nothing is imported automatically.
 
 ### Portable mode
 
@@ -109,6 +110,12 @@ env/bin/pyinstaller --noconfirm "WING Tracks Extractor.spec"  # build dist/WING 
 ```
 
 Code layout: `wing_extractor/core.py` contains all audio logic and no UI. `gui.py` is the PyQt6 window, and `cli.py` is the command line.
+
+Tests use synthetic recordings and snapshots:
+
+```bash
+env/bin/python -m unittest discover tests
+```
 
 ## Earlier versions
 

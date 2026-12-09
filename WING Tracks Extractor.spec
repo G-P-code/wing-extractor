@@ -15,6 +15,6 @@ app = BUNDLE(
     name='WING Tracks Extractor.app',
     icon='live_rec_icon.icns',
     bundle_identifier='com.wingextractor.app',
-    info_plist={'NSHighResolutionCapable': True, 'CFBundleShortVersionString': '3.0',
+    info_plist={'NSHighResolutionCapable': True, 'CFBundleShortVersionString': '3.1',
                 'LSMinimumSystemVersion': '14.4'},
 )
