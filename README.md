@@ -8,7 +8,7 @@ Splits Behringer WING SD card (X-LIVE) recordings into individual WAV tracks, wi
 - **One read pass:** all tracks are written at once. Multi-file recordings (split at 4 GB) are joined automatically.
 - **Named tracks and stereo pairs:** type the names, paste a whole column from Excel or Notes with ⌘V, or import a `tracks.txt`. `X.L` + `X.R` become one stereo file. Name sets can be saved as presets.
 - **Preview before you extract:** the *File* column shows exactly which files will be created.
-- **Skip silent tracks** (optional): unused channels are not saved.
+- **Skip silent tracks** (optional): unused channels are not saved. This covers digital silence and inputs that carry only preamp noise.
 - **SD card aware:** an inserted card with an `X_LIVE` folder is picked up automatically, and ⏏ ejects it.
 - **64-channel recordings from two cards:** see [below](#64-channel-recordings-two-cards).
 - **No ffmpeg or other dependencies:** everything is inside the app.

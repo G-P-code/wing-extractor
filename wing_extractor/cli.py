@@ -59,10 +59,16 @@ def main(argv=None):
         sys.exit("Nothing to extract.")
 
     offset = core.CARD_OFFSET if a.channels == "33-64" else 0
+    plans = []
     for r in recs:
         tracks = core.plan_tracks(layout, r.channels, offset)
         if a.select:
             tracks = [t for t in tracks if any(c + 1 in a.select for c in t.columns)]
+        plans.append((r, tracks))
+    need, free = core.space_needed(plans, a.output)
+    if need > free and not a.dry_run:
+        sys.exit(f"Not enough free space: needs {need / 1e9:.1f} GB, {free / 1e9:.1f} GB free.")
+    for r, tracks in plans:
         if a.dry_run:
             print(f"{r.name}  {r.channels} ch · {r.duration / 60:.1f} min · {len(r.files)} files"
                   f" → {core.output_dir(r, a.output)}")

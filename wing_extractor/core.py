@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -20,7 +21,12 @@ import soundfile as sf
 
 MAX_CHANNELS = 64          # divas kartes x 32 kanāli
 CARD_OFFSET = 32           # diapazons 33–64: ieraksta 1. treks = 33. kanāls
-SILENCE_DB = -90.0         # zem šī līmeņa treks tiek uzskatīts par klusu
+# Kluss treks: vidējais līmenis (RMS) zem SILENCE_RMS_DB un maksimums zem SILENCE_PEAK_DB.
+# Nepieslēgtai ieejai ar ieslēgtu priekšpastiprinātāju ir troksnis ap −110 dBFS RMS
+# un pa retai smailei līdz ~−75 dBFS, tāpēc tikai maksimums nav uzticams kritērijs.
+# Īsta skaņa pat vienā īsā dziesmā garā ierakstā dod RMS ap −40…−60 dBFS.
+SILENCE_RMS_DB = -85.0
+SILENCE_PEAK_DB = -50.0
 _BLOCK_FRAMES = 1 << 16
 _BYTES_PER_SAMPLE = {"PCM_U8": 1, "PCM_S8": 1, "PCM_16": 2, "PCM_24": 3,
                      "PCM_32": 4, "FLOAT": 4, "DOUBLE": 8}
@@ -235,11 +241,43 @@ class TrackResult:
     track: Track
     path: Path
     peak_db: float
+    rms_db: float
     kept: bool
 
     @property
     def silent(self) -> bool:
-        return self.peak_db < SILENCE_DB
+        return is_silent(self.peak_db, self.rms_db)
+
+
+def is_silent(peak_db: float, rms_db: float) -> bool:
+    return rms_db < SILENCE_RMS_DB and peak_db < SILENCE_PEAK_DB
+
+
+def _db(x: float) -> float:
+    return float(20 * np.log10(x)) if x > 0 else float("-inf")
+
+
+def estimate_bytes(rec: Recording, tracks: Iterable[Track]) -> int:
+    """Cik vietas aizņems treki (pirms klusuma izlaišanas)."""
+    bps = _BYTES_PER_SAMPLE.get(rec.subtype, 4)
+    return sum(rec.frames * bps * len(t.columns) + 4096 for t in tracks)
+
+
+def space_needed(jobs: Iterable[tuple[Recording, list[Track]]], out_root: Path) -> tuple[int, int]:
+    """(vajadzīgie baiti, brīvie baiti) mērķa diskā. Faili, kas tiks pārrakstīti,
+    atbrīvo savu vietu, tāpēc to izmērs tiek atskaitīts."""
+    need = 0
+    for rec, tracks in jobs:
+        need += estimate_bytes(rec, tracks)
+        for p in output_paths(rec, tracks, out_root):
+            try:
+                need -= p.stat().st_size
+            except OSError:
+                pass
+    probe = Path(out_root)
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return max(need, 0), shutil.disk_usage(probe).free
 
 
 def output_dir(rec: Recording, out_root: Path) -> Path:
@@ -359,6 +397,7 @@ def extract(rec: Recording, tracks: list[Track], out_root: Path, *,
     temps = [out_dir / f".{t.filename}.partial" for t in tracks]
     columns = [list(t.columns) for t in tracks]
     peaks = np.zeros(rec.channels, dtype=np.float64)
+    sumsq = np.zeros(rec.channels, dtype=np.float64)
     outs: list[sf.SoundFile] = []
 
     try:
@@ -380,6 +419,8 @@ def extract(rec: Recording, tracks: list[Track], out_root: Path, *,
                     hi = block.max(axis=0).astype(np.float64)
                     lo = block.min(axis=0).astype(np.float64)
                     np.maximum(peaks, np.maximum(hi, -lo), out=peaks)
+                    fb = block.astype(np.float64)
+                    sumsq += np.einsum("ij,ij->j", fb, fb)
                     done += len(block)
                     if on_progress:
                         on_progress(done)
@@ -394,14 +435,14 @@ def extract(rec: Recording, tracks: list[Track], out_root: Path, *,
 
     results = []
     for t, tmp, final in zip(tracks, temps, finals):
-        peak = max(peaks[c] for c in t.columns) / full_scale
-        db = 20 * np.log10(peak) if peak > 0 else float("-inf")
-        keep = not (drop_silent and db < SILENCE_DB)
+        peak_db = _db(max(peaks[c] for c in t.columns) / full_scale)
+        rms_db = _db(max(np.sqrt(sumsq[c] / max(rec.frames, 1)) for c in t.columns) / full_scale)
+        keep = not (drop_silent and is_silent(peak_db, rms_db))
         if keep:
             os.replace(tmp, final)
         else:
             tmp.unlink(missing_ok=True)
-        results.append(TrackResult(t, final, float(db), keep))
+        results.append(TrackResult(t, final, peak_db, rms_db, keep))
     write_tracklist(rec, out_root)
     _remember_source(rec, out_dir, offset)
     return results

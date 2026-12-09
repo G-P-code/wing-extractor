@@ -618,8 +618,10 @@ class MainWindow(QMainWindow):
         btn.clicked.connect(self.choose_output)
         out.addWidget(btn)
         self.dropSilentBox = QCheckBox("Skip silent tracks")
-        self.dropSilentBox.setToolTip(f"Tracks that never peak above {core.SILENCE_DB:.0f} dBFS "
-                                      "are not saved")
+        self.dropSilentBox.setToolTip(
+            f"Tracks with only silence or input noise are not saved\n"
+            f"(average level below {core.SILENCE_RMS_DB:.0f} dBFS and peak below "
+            f"{core.SILENCE_PEAK_DB:.0f} dBFS)")
         out.addWidget(self.dropSilentBox)
         v.addLayout(out)
 
@@ -996,6 +998,20 @@ class MainWindow(QMainWindow):
                                     f"These files already exist and will be replaced ({len(existing)}):\n\n"
                                     f"{shown}{more}\n\nContinue?") != QMessageBox.StandardButton.Yes:
                 return
+        need, free = core.space_needed([(rec, tracks) for _, rec, tracks in jobs], out_root)
+        if need > free:
+            gb = lambda b: f"{b / 1e9:.1f} GB"
+            text = (f"Not enough free space in the destination.\n\n"
+                    f"Needed: {gb(need)}\nFree: {gb(free)}")
+            if self.dropSilentBox.isChecked():
+                # klusie treki tiek dzēsti tikai beigās, tāpēc arī tiem vispirms vajag vietu
+                text += "\n\nSilent tracks are removed only after each recording is written, so they need space too."
+            box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, text, parent=self)
+            box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+            anyway = box.addButton("Extract Anyway", QMessageBox.ButtonRole.DestructiveRole)
+            box.exec()
+            if box.clickedButton() is not anyway:
+                return
         try:
             out_root.mkdir(parents=True, exist_ok=True)
         except OSError as e:
@@ -1090,8 +1106,9 @@ class MainWindow(QMainWindow):
                 msg += " · ⏏ eject, then insert the next card"
         self.statusLabel.setText(msg)
         if silent:
-            self.statusLabel.setToolTip("Silent tracks:\n" + "\n".join(
-                f"{r.path.parent.name}/{r.track.filename}" for r in silent))
+            self.statusLabel.setToolTip("Silent tracks (average / peak):\n" + "\n".join(
+                f"{r.path.parent.name}/{r.track.filename}   {r.rms_db:.0f} / {r.peak_db:.0f} dBFS"
+                for r in silent))
         self.openBtn.setVisible(kept > 0)
         self._update_extract_button()
 
