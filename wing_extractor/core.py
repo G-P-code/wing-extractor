@@ -130,6 +130,8 @@ class Channel:
     name: str = ""
     enabled: bool = True
     stereo: bool = False       # savienots ar nākamo kanālu
+    source: str = ""           # pults avots no .snap, piem. "Ch 6"
+    source_info: str = ""      # visa ķēde, piem. "A 8 → Ch 6 “Bass”"
 
 
 Layout = list[Channel]
@@ -148,7 +150,7 @@ def layout_to_dict(layout: Layout) -> dict:
 
 
 def layout_from_dict(data: dict) -> Layout:
-    layout = [Channel(**{k: c[k] for k in ("name", "enabled", "stereo") if k in c})
+    layout = [Channel(**{k: c[k] for k in ("name", "enabled", "stereo", "source", "source_info") if k in c})
               for c in data.get("channels", [])]
     ensure_size(layout, MAX_CHANNELS)
     return layout
@@ -177,8 +179,9 @@ def layout_from_snap(path: Path) -> Layout:
     def in_name(g, i):
         return str(ins.get(g, {}).get(str(i), {}).get("name", "")).strip()
 
-    used: dict[tuple[str, int], str] = {}
-    for kind in ("ch", "aux"):
+    # ieeja → kanāli, kas to izmanto: (etiķete, nosaukums, puse)
+    users: dict[tuple[str, int], list[tuple[str, str, str]]] = {}
+    for kind, label in (("ch", "Ch"), ("aux", "Aux")):
         for n, ch in sorted(d.get(kind, {}).items(), key=lambda kv: int(kv[0])):
             src = ch.get("in", {})
             c = src.get("conn", {})
@@ -186,12 +189,12 @@ def layout_from_snap(path: Path) -> Layout:
                    (c.get("grp"), c.get("in"))
             if not g or g == "OFF" or not i:
                 continue
-            name = str(ch.get("name", "")).strip() or in_name(g, i)
+            name = str(ch.get("name", "")).strip()
             if ins.get(g, {}).get(str(i), {}).get("mode") == "ST":
-                used.setdefault((g, i), f"{name}.L" if name else "")
-                used.setdefault((g, i + 1), f"{name}.R" if name else "")
+                users.setdefault((g, i), []).append((f"{label} {n}", name, "L"))
+                users.setdefault((g, i + 1), []).append((f"{label} {n}", name, "R"))
             else:
-                used.setdefault((g, i), name)
+                users.setdefault((g, i), []).append((f"{label} {n}", name, ""))
 
     layout = new_layout()
     for k, ch in enumerate(layout[:MAX_CHANNELS], 1):
@@ -199,13 +202,29 @@ def layout_from_snap(path: Path) -> Layout:
         g, i = src.get("grp", "OFF"), src.get("in") or 0
         if g == "OFF" or not i:
             ch.enabled = False
+            ch.source, ch.source_info = "OFF", "Card output is OFF in the snapshot"
             continue
+        where = f"{g} {i}"
         bus = d.get(g.lower()) if g in ("MAIN", "BUS", "MTX") else None
         if bus is not None:                 # stereo kopne: 1/2 = 1. kopne L/R
-            name = str(bus.get(str((i + 1) // 2), {}).get("name", "")).strip()
-            ch.name = f"{name}.{'L' if i % 2 else 'R'}" if name else ""
+            num, side = (i + 1) // 2, "L" if i % 2 else "R"
+            name = str(bus.get(str(num), {}).get("name", "")).strip()
+            ch.name = f"{name}.{side}" if name else ""
+            ch.source = f"{g.capitalize()} {num}"
+            ch.source_info = f"{where} → {ch.source} “{name}” {side}"
+        elif users.get((g, i)):
+            label, name, side = users[(g, i)][0]
+            name = name or in_name(g, i)
+            ch.name = f"{name}.{side}" if name and side else name
+            ch.source = label
+            ch.source_info = f"{where} → {label} “{name}”" + (f" {side}" if side else "")
+            others = [u[0] for u in users[(g, i)][1:]]
+            if others:
+                ch.source_info += f"  (also used by {', '.join(others)})"
         else:
-            ch.name = used.get((g, i)) or in_name(g, i)
+            ch.name = in_name(g, i)
+            ch.source = f"In {where}"
+            ch.source_info = f"{where}: no channel uses this input, so the input name is used"
     auto_stereo(layout)
     return layout
 

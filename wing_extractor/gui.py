@@ -171,8 +171,8 @@ class RecordingsModel(QAbstractTableModel):
 
 class ChannelsModel(QAbstractTableModel):
     """Rāda `count` kanālus no izkārtojuma, sākot ar `offset` (kartes nobīde)."""
-    HEADERS = ["#", "Name", "Stereo", "File"]
-    NR, NAME, STEREO, FILE = range(4)
+    HEADERS = ["#", "Name", "Console", "Stereo", "File"]
+    NR, NAME, SOURCE, STEREO, FILE = range(5)
     layoutEdited = pyqtSignal()
 
     def __init__(self, layout: core.Layout):
@@ -273,6 +273,8 @@ class ChannelsModel(QAbstractTableModel):
                 if role == Qt.ItemDataRole.DisplayRole and not ch.name:
                     return ""
                 return ch.name
+            if col == self.SOURCE:
+                return ch.source
             if col == self.STEREO and right:
                 return "↳"
             if col == self.FILE:
@@ -282,9 +284,11 @@ class ChannelsModel(QAbstractTableModel):
                 return CHECKED if ch.enabled else UNCHECKED
             if col == self.STEREO and not right and row + 1 < self.count:
                 return CHECKED if ch.stereo else UNCHECKED
-        if role == Qt.ItemDataRole.ForegroundRole and (not active or col == self.FILE or right):
+        if role == Qt.ItemDataRole.ForegroundRole and (not active or col in (self.FILE, self.SOURCE) or right):
             return QApplication.palette().color(QPalette.ColorGroup.Disabled,
                                                 QPalette.ColorRole.Text)
+        if role == Qt.ItemDataRole.ToolTipRole and col == self.SOURCE and ch.source_info:
+            return ch.source_info
         if role == Qt.ItemDataRole.ToolTipRole and col == self.NAME:
             return "Type a name, or paste a whole column with ⌘V"
         if role == Qt.ItemDataRole.TextAlignmentRole and col == self.STEREO:
@@ -493,6 +497,8 @@ class MainWindow(QMainWindow):
 
         self.recModel.checkedChanged.connect(self._on_checked_changed)
         self.chModel.layoutEdited.connect(self._update_extract_button)
+        self.chModel.layoutEdited.connect(self._update_source_column)
+        self._update_source_column()
 
         self.volumeTimer = QTimer(self, interval=2000, timeout=self._poll_volumes)
         self.volumeTimer.start()
@@ -574,7 +580,8 @@ class MainWindow(QMainWindow):
         self.cardGroup.idClicked.connect(lambda _: self._update_channel_view())
         hdr.addStretch()
         hdr.addWidget(QLabel("Names:"))
-        self.presetCombo = QComboBox(minimumWidth=140)
+        self.presetCombo = QComboBox(minimumWidth=140, maximumWidth=300)
+        self.presetCombo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.presetCombo.activated.connect(self._load_selected_preset)
         hdr.addWidget(self.presetCombo)
         self.presetMenuBtn = QToolButton(text="⋯", popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -595,6 +602,7 @@ class MainWindow(QMainWindow):
         h.setSectionResizeMode(ChannelsModel.FILE, QHeaderView.ResizeMode.Stretch)
         self.chView.setColumnWidth(ChannelsModel.NR, 64)
         self.chView.setColumnWidth(ChannelsModel.STEREO, 60)
+        self.chView.setColumnWidth(ChannelsModel.SOURCE, 80)
         h.sectionClicked.connect(self._channel_header_clicked)
         for c in (ChannelsModel.NR, ChannelsModel.STEREO):
             self.chView.setItemDelegateForColumn(c, self.checkDelegate)
@@ -877,6 +885,11 @@ class MainWindow(QMainWindow):
         offset = core.CARD_OFFSET if self.card2Btn.isChecked() else 0
         self.chModel.set_view(offset, count)
         self._update_extract_button()
+
+    def _update_source_column(self):
+        """Kolonna "Console" ir redzama tikai pēc .snap importa (vai šāda preseta)."""
+        has = any(c.source for c in self.chModel.layout)
+        self.chView.setColumnHidden(ChannelsModel.SOURCE, not has)
 
     def _channel_header_clicked(self, section):
         if section == ChannelsModel.NR:

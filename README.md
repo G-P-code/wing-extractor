@@ -71,6 +71,8 @@ One name per line, in channel order. Lines starting with `#` are ignored. Consec
 - Main/Bus outputs → the bus name
 - `OFF` tracks are unticked
 
+The **Console** column shows which console channel each track came from, for example `Ch 6`. Hover over it to see the whole route, for example `A 8 → Ch 6 “Bass”`.
+
 The names are only right if the snapshot matches the console when the recording was made, so check them in the table before extracting.
 
 ### Portable mode
