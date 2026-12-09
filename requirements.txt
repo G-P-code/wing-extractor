@@ -1,0 +1,4 @@
+PyQt6>=6.6
+soundfile>=0.12
+numpy>=1.26
+pyinstaller>=6.0

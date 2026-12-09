@@ -1,79 +1,107 @@
-# WING Multichannel Tracks Extractor
+# WING Tracks Extractor
 
-WING Multichannel Tracks Extractor — extracts individual WAV tracks from Behringer WING console SD card recordings on macOS. Supports named tracks, stereo pairs, multi-chunk recordings.
+Splits Behringer WING SD card (X-LIVE) recordings into individual WAV tracks, with your channel names and stereo pairs. A macOS app, with a command-line version for scripting.
 
-- Single ffmpeg pass — no temp files
-- Multi-chunk recordings concatenated on the fly
-- Stereo pairs merged inline from `.L` / `.R` named tracks
-- Optional channel selection
-- macOS, bash 3.2 compatible
+![WING Tracks Extractor](docs/screenshot.png)
 
-## Requirements
+- **Bit-exact:** tracks keep the recording's own format (24-bit PCM, 48 kHz) and are not converted.
+- **One read pass:** all tracks are written at once. Multi-file recordings (split at 4 GB) are joined automatically.
+- **Named tracks and stereo pairs:** type the names, paste a whole column from Excel or Notes with ⌘V, or import a `tracks.txt`. `X.L` + `X.R` become one stereo file. Name sets can be saved as presets.
+- **Preview before you extract:** the *File* column shows exactly which files will be created.
+- **Skip silent tracks** (optional): unused channels are not saved.
+- **SD card aware:** an inserted card with an `X_LIVE` folder is picked up automatically, and ⏏ ejects it.
+- **64-channel recordings from two cards:** see [below](#64-channel-recordings-two-cards).
+- **No ffmpeg or other dependencies:** everything is inside the app.
+- **Portable:** run it from a USB stick, and settings and presets stay on the stick.
 
-- macOS
-- [ffmpeg](https://ffmpeg.org/download.html) (with ffprobe) — must be in `$PATH` or specify with `-f`
+Requires macOS 14.4 or later on Apple Silicon.
 
-## Installation
+## Install
 
-```bash
-git clone https://github.com/yourname/wing-extractor.git
-cd wing-extractor
-chmod +x wing_tracks_extract.command
-```
+Download `WING-Tracks-Extractor-macOS-arm64.zip` from [Releases](../../releases), unzip it and move the app to Applications or to a USB stick.
 
-## Usage
-
-```bash
-./wing_tracks_extract.command -i /Volumes/SD/X_LIVE -o ~/Sessions/2025-01-31 -c 1
-```
-
-**Flags:**
-
-| Flag | Description |
-|------|-------------|
-| `-i` | Input directory (default: SD card `X_LIVE` folder) |
-| `-o` | Output directory |
-| `-c` | Card number: `1` (ch01–32) or `2` (ch33–64) |
-| `-n` | Track names file (default: `tracks.txt` next to script) |
-| `-f` | Path to directory containing `ffmpeg`/`ffprobe` |
-| `-s` | Channel selection, e.g. `1,3,5-8` |
-| `--dry-run` | Show what would be extracted without writing files |
-| `-v` | Show version |
-
-**Examples:**
+The app is not signed with an Apple Developer ID, so macOS blocks it on first launch. Clear the quarantine flag once:
 
 ```bash
-# Card 1, custom ffmpeg path
-./wing_tracks_extract.command -i /Volumes/SD/X_LIVE -o ~/out -c 1 -f /usr/local/bin
-
-# Card 2, extract only channels 1-8
-./wing_tracks_extract.command -i /Volumes/SD/X_LIVE -o ~/out -c 2 -s 1-8
-
-# Dry run to verify track map before extracting
-./wing_tracks_extract.command -i /Volumes/SD/X_LIVE -o ~/out -c 1 --dry-run
+xattr -rc "/Applications/WING Tracks Extractor.app"
 ```
 
-Double-clicking the `.command` file in Finder shows usage and opens a shell.
+Or right-click the app → **Open**, or go to **System Settings → Privacy & Security → Open Anyway**.
 
-## tracks.txt
+## Use
 
-One track name per line, in channel order. Lines starting with `#` are ignored.
-Place `tracks.txt` in the same directory as the script or provide full path and file name.
+1. Insert the SD card, or choose or drag in an `X_LIVE` folder or a single recording folder.
+2. Tick the recordings to extract.
+3. Set channel names and stereo pairs, or pick a preset.
+4. Choose a destination and press **Extract**.
+
+Each recording goes into its own folder. A `<recording>_tracks.txt` file next to that folder lists the extracted files:
 
 ```
-# Drums
-Kick
-Snare
-OH.L
-OH.R
-# Bass
-Bass DI
+Destination/
+  0000A1F2/
+    01-Kick.wav
+    02-Snare.wav
+    05_06-OH.wav        ← stereo pair
+    …
+  0000A1F2_tracks.txt
 ```
 
-Consecutive `.L` / `.R` pairs are automatically merged into a stereo WAV.
-Missing or fewer entries than channels fall back to `Track01`, `Track02`, etc.
+### Channel range 1–32 / 33–64
 
-Output files are named `{track_nr}-{name}.wav`, stereo pairs as `{left_nr}_{right_nr}-{name}.wav`.
+A recording folder holds up to 32 tracks. **1–32 / 33–64** selects which channel numbers and names those tracks map to. Any card can hold 1–32: for example, a show of up to 32 channels recorded only on card 2.
+
+### 64-channel recordings (two cards)
+
+When recording to both cards, each card gets a folder with the same name. Most card readers take one card at a time, so extract them one after the other into the same destination:
+
+1. Insert the first card, choose **1–32**, extract, then press ⏏.
+2. Insert the second card. The app recognises that the destination already has this recording's 1–32 from a different card. It switches to **33–64** and selects that recording, so you only press **Extract**.
+
+The app keeps a small `.wing-extractor.json` in each output folder to tell the two cards apart, so inserting the same card again never relabels it.
+
+### tracks.txt
+
+One name per line, in channel order. Lines starting with `#` are ignored. Consecutive `.L` / `.R` names (also `_L`/`_R`, `-L`/`-R`, ` L`/` R`) become a stereo pair. Channels without a name become `TrackNN`. See [examples/tracks.txt](examples/tracks.txt).
+
+### Portable mode
+
+When the app runs from an external drive, such as a USB stick, it keeps its settings and presets in a `WING Tracks Extractor Data` folder next to itself. On the internal disk it uses `~/Library` as usual.
+
+## Command line
+
+The same engine without the window, from source:
+
+```bash
+python -m wing_extractor.cli "/Volumes/NO NAME/X_LIVE" ~/Music/WING --names tracks.txt
+```
+
+| Option | |
+|---|---|
+| `--names FILE` | track names `.txt` |
+| `--preset FILE` | preset `.json` saved by the app |
+| `--channels 1-32\|33-64` | channel range (default `1-32`) |
+| `-s, --select 1,3,5-8` | only these tracks of the recording |
+| `--only REC …` | only these recordings |
+| `--drop-silent` | skip silent tracks |
+| `--dry-run` | show what would be extracted, write nothing |
+
+## Build from source
+
+Use a Python 3.12+ that is not tied to your macOS version, for example `uv python install 3.14`. Homebrew's Python produces an app that only runs on the macOS it was built on.
+
+```bash
+python3 -m venv env
+env/bin/pip install -r requirements.txt
+env/bin/python run.py                                         # run
+env/bin/pyinstaller --noconfirm "WING Tracks Extractor.spec"  # build dist/WING Tracks Extractor.app
+```
+
+Code layout: `wing_extractor/core.py` contains all audio logic and no UI. `gui.py` is the PyQt6 window, and `cli.py` is the command line.
+
+## Earlier versions
+
+v2.1 and earlier were a bash script built on ffmpeg (`wing_tracks_extract.command`). It is still available in the [2.1 release](../../releases/tag/2.1) and in the git history.
 
 ## License
 
