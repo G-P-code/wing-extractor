@@ -30,7 +30,7 @@ def main(argv=None):
     ap.add_argument("source", type=Path, help="X_LIVE folder or a single recording folder")
     ap.add_argument("output", type=Path, help="destination folder")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--names", type=Path, help="track names .txt (one per line)")
+    g.add_argument("--names", type=Path, help="track names: .txt (one per line) or a WING .snap")
     g.add_argument("--preset", type=Path, help="preset .json saved by the app")
     ap.add_argument("--channels", choices=("1-32", "33-64"), default="1-32",
                     help="channel numbers (and names) the recording's tracks map to")
@@ -43,7 +43,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     layout = core.new_layout()
-    if a.names:
+    if a.names and a.names.suffix.lower() == ".snap":
+        layout = core.layout_from_snap(a.names)
+    elif a.names:
         for ch, n in zip(layout, core.names_from_txt(a.names.read_text("utf-8"))):
             ch.name = n
         core.auto_stereo(layout)

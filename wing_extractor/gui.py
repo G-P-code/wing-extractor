@@ -913,6 +913,7 @@ class MainWindow(QMainWindow):
             m.addAction(f"Delete “{cur}”", self._delete_preset)
         m.addSeparator()
         m.addAction("Import Names from .txt…", self._import_txt)
+        m.addAction("Import Names from WING .snap…", self._import_snap)
         m.addAction("Clear All Names", self._clear_layout)
 
     def _write_preset(self, name: str):
@@ -951,6 +952,21 @@ class MainWindow(QMainWindow):
             core.auto_stereo(layout)
             self.chModel.set_layout(layout)
             self.presetCombo.setCurrentIndex(0)
+
+    def _import_snap(self, path: str | None = None):
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "WING Snapshot", str(Path.home()),
+                                                  "WING snapshot (*.snap)")
+        if not path:
+            return
+        try:
+            layout = core.layout_from_snap(Path(path))
+        except Exception as e:
+            QMessageBox.warning(self, APP_NAME, f"Could not read the snapshot:\n{e}")
+            return
+        self.chModel.set_layout(layout)
+        self.presetCombo.setCurrentIndex(0)
+        self.statusLabel.setText(f"Names from {Path(path).name} · check them before extracting")
 
     def _clear_layout(self):
         self.chModel.set_layout(core.new_layout())
@@ -1137,6 +1153,8 @@ class MainWindow(QMainWindow):
                 self.set_source(p)
             elif p.suffix.lower() == ".txt":
                 self._import_txt(str(p))
+            elif p.suffix.lower() == ".snap":
+                self._import_snap(str(p))
             elif p.suffix.lower() == ".json":
                 self._load_preset_file(p)
 

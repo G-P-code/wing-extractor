@@ -6,7 +6,7 @@ Splits Behringer WING SD card (X-LIVE) recordings into individual WAV tracks, wi
 
 - **Bit-exact:** tracks keep the recording's own format (24-bit PCM, 48 kHz) and are not converted.
 - **One read pass:** all tracks are written at once. Multi-file recordings (split at 4 GB) are joined automatically.
-- **Named tracks and stereo pairs:** type the names, paste a whole column from Excel or Notes with ⌘V, or import a `tracks.txt`. `X.L` + `X.R` become one stereo file. Name sets can be saved as presets.
+- **Named tracks and stereo pairs:** type the names, paste a whole column from Excel or Notes with ⌘V, import a `tracks.txt`, or import them from a WING `.snap`. `X.L` + `X.R` become one stereo file. Name sets can be saved as presets.
 - **Preview before you extract:** the *File* column shows exactly which files will be created.
 - **Skip silent tracks** (optional): unused channels are not saved. This covers digital silence and inputs that carry only preamp noise.
 - **SD card aware:** an inserted card with an `X_LIVE` folder is picked up automatically, and ⏏ ejects it.
@@ -64,6 +64,15 @@ The app keeps a small `.wing-extractor.json` in each output folder to tell the t
 
 One name per line, in channel order. Lines starting with `#` are ignored. Consecutive `.L` / `.R` names (also `_L`/`_R`, `-L`/`-R`, ` L`/` R`) become a stereo pair. Channels without a name become `TrackNN`. See [examples/tracks.txt](examples/tracks.txt).
 
+### Names from a WING snapshot (.snap)
+
+**⋯ → Import Names from WING .snap…** (or drag a `.snap` onto the window) follows each card track's source in the snapshot:
+- input → the channel that uses it → the channel name (stereo inputs get `.L`/`.R`)
+- Main/Bus outputs → the bus name
+- `OFF` tracks are unticked
+
+The names are only right if the snapshot matches the console when the recording was made, so check them in the table before extracting.
+
 ### Portable mode
 
 When the app runs from an external drive, such as a USB stick, it keeps its settings and presets in a `WING Tracks Extractor Data` folder next to itself. On the internal disk it uses `~/Library` as usual.
@@ -78,7 +87,7 @@ python -m wing_extractor.cli "/Volumes/NO NAME/X_LIVE" ~/Music/WING --names trac
 
 | Option | |
 |---|---|
-| `--names FILE` | track names `.txt` |
+| `--names FILE` | track names `.txt` or a WING `.snap` |
 | `--preset FILE` | preset `.json` saved by the app |
 | `--channels 1-32\|33-64` | channel range (default `1-32`) |
 | `-s, --select 1,3,5-8` | only these tracks of the recording |

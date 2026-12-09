@@ -160,6 +160,56 @@ def names_from_txt(text: str) -> list[str]:
             if s and not s.startswith("#")]
 
 
+def layout_from_snap(path: Path) -> Layout:
+    """Kartes treku nosaukumi no WING pults .snap (JSON) faila.
+
+    Katram kartes izejas trekam (io.out.CRD.1–64) seko tā avotam:
+      ieeja → kanāls, kas to izmanto → kanāla nosaukums (stereo ieejai .L/.R)
+      Main/Bus/Matrix → kopnes nosaukums .L/.R
+      neviens kanāls → ieejas nosaukums;  OFF → netiek ierakstīts (atslēgts)
+    Rezultāts atbilst pultij tikai tad, ja snap atbilst stāvoklim ieraksta brīdī,
+    tāpēc tas tiek ielādēts tabulā pārbaudei, nevis lietots automātiski.
+    """
+    d = json.loads(Path(path).read_text("utf-8"))["ae_data"]
+    ins = d.get("io", {}).get("in", {})
+    crd = d.get("io", {}).get("out", {}).get("CRD", {})
+
+    def in_name(g, i):
+        return str(ins.get(g, {}).get(str(i), {}).get("name", "")).strip()
+
+    used: dict[tuple[str, int], str] = {}
+    for kind in ("ch", "aux"):
+        for n, ch in sorted(d.get(kind, {}).items(), key=lambda kv: int(kv[0])):
+            src = ch.get("in", {})
+            c = src.get("conn", {})
+            g, i = (c.get("altgrp"), c.get("altin")) if src.get("set", {}).get("altsrc") else \
+                   (c.get("grp"), c.get("in"))
+            if not g or g == "OFF" or not i:
+                continue
+            name = str(ch.get("name", "")).strip() or in_name(g, i)
+            if ins.get(g, {}).get(str(i), {}).get("mode") == "ST":
+                used.setdefault((g, i), f"{name}.L" if name else "")
+                used.setdefault((g, i + 1), f"{name}.R" if name else "")
+            else:
+                used.setdefault((g, i), name)
+
+    layout = new_layout()
+    for k, ch in enumerate(layout[:MAX_CHANNELS], 1):
+        src = crd.get(str(k), {})
+        g, i = src.get("grp", "OFF"), src.get("in") or 0
+        if g == "OFF" or not i:
+            ch.enabled = False
+            continue
+        bus = d.get(g.lower()) if g in ("MAIN", "BUS", "MTX") else None
+        if bus is not None:                 # stereo kopne: 1/2 = 1. kopne L/R
+            name = str(bus.get(str((i + 1) // 2), {}).get("name", "")).strip()
+            ch.name = f"{name}.{'L' if i % 2 else 'R'}" if name else ""
+        else:
+            ch.name = used.get((g, i)) or in_name(g, i)
+    auto_stereo(layout)
+    return layout
+
+
 def names_from_clipboard(text: str) -> list[str]:
     """Kolonna no Excel/Numbers/Notes. Tukšās šūnas saglabā pozīciju.
     Ja rindā ir vairākas šūnas (piem. "1<TAB>Kick"), ņem pirmo, kas nav tikai skaitlis."""
