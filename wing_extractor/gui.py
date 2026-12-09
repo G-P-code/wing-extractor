@@ -474,6 +474,7 @@ class MainWindow(QMainWindow):
         self.scan_thread: ScanThread | None = None
         self.extract_thread: ExtractThread | None = None
         self.known_volumes: list[tuple[Path, int]] = []   # (X_LIVE ceļš, ierīce)
+        self.names_source = ""                             # importētais .txt/.snap
         self.scan_new_source = False
         self.last_out_dir: Path | None = None
 
@@ -572,7 +573,7 @@ class MainWindow(QMainWindow):
             hdr.addWidget(b)
         self.cardGroup.idClicked.connect(lambda _: self._update_channel_view())
         hdr.addStretch()
-        hdr.addWidget(QLabel("Preset:"))
+        hdr.addWidget(QLabel("Names:"))
         self.presetCombo = QComboBox(minimumWidth=140)
         self.presetCombo.activated.connect(self._load_selected_preset)
         hdr.addWidget(self.presetCombo)
@@ -688,7 +689,9 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geo)
         if st := s.value("splitter"):
             self.splitter.restoreState(st)
-        self._refresh_presets(s.value("preset", ""))
+        self.names_source = s.value("names_source", "")
+        preset = s.value("preset", "")
+        self._refresh_presets(preset, imported=not preset)
         self._update_channel_view()
         self._update_placeholder()
 
@@ -701,7 +704,8 @@ class MainWindow(QMainWindow):
         s.setValue("geometry", self.saveGeometry())
         s.setValue("splitter", self.splitter.saveState())
         s.setValue("layout", json.dumps(core.layout_to_dict(self.chModel.layout)))
-        s.setValue("preset", self.presetCombo.currentText())
+        s.setValue("preset", self._current_preset())
+        s.setValue("names_source", self.names_source)
 
     # ── avots un skenēšana ───────────────────────────────────────────────────
 
@@ -880,22 +884,42 @@ class MainWindow(QMainWindow):
 
     # ── preseti ──────────────────────────────────────────────────────────────
 
-    def _refresh_presets(self, select: str = ""):
-        self.presetCombo.clear()
-        self.presetCombo.addItem("—")
+    # Sarakstā "Names": "—", importētais fails (ja tāds ir) un saglabātie preseti.
+    # Importētais fails tiek rādīts, lai būtu redzams, no kurienes nāk nosaukumi.
+
+    def _refresh_presets(self, select: str = "", imported: bool = False):
+        c = self.presetCombo
+        c.clear()
+        c.addItem("—", None)
+        if self.names_source:
+            c.addItem(f"⤓ {Path(self.names_source).name}", ("import", self.names_source))
+            c.setItemData(1, self.names_source, Qt.ItemDataRole.ToolTipRole)
         if self.presets_dir.is_dir():
             for p in sorted(self.presets_dir.glob("*.json"), key=lambda p: p.stem.lower()):
-                self.presetCombo.addItem(p.stem)
-        i = self.presetCombo.findText(select)
-        self.presetCombo.setCurrentIndex(max(i, 0))
+                c.addItem(p.stem, ("preset", p.stem))
+        if imported and self.names_source:
+            c.setCurrentIndex(1)
+        else:
+            i = next((k for k in range(c.count()) if c.itemData(k) == ("preset", select)), 0)
+            c.setCurrentIndex(i if select else 0)
+        c.setToolTip(self.names_source if imported else "")
 
     def _current_preset(self) -> str:
-        return self.presetCombo.currentText() if self.presetCombo.currentIndex() > 0 else ""
+        data = self.presetCombo.currentData()
+        return data[1] if data and data[0] == "preset" else ""
+
+    def _set_names_source(self, path: str = ""):
+        """Atceras importēto failu (vai to aizmirst) un atjauno sarakstu."""
+        self.names_source = path
+        self._refresh_presets(imported=bool(path))
 
     def _load_selected_preset(self):
         name = self._current_preset()
         if name:
             self._load_preset_file(self.presets_dir / f"{name}.json")
+            if self.names_source:
+                self.names_source = ""
+                self._refresh_presets(name)
 
     def _load_preset_file(self, path: Path):
         try:
@@ -920,6 +944,7 @@ class MainWindow(QMainWindow):
         self.presets_dir.mkdir(parents=True, exist_ok=True)
         data = json.dumps(core.layout_to_dict(self.chModel.layout), ensure_ascii=False, indent=1)
         (self.presets_dir / f"{name}.json").write_text(data, "utf-8")
+        self.names_source = ""
         self._refresh_presets(name)
 
     def _save_preset_as(self):
@@ -951,7 +976,7 @@ class MainWindow(QMainWindow):
                 ch.name = n
             core.auto_stereo(layout)
             self.chModel.set_layout(layout)
-            self.presetCombo.setCurrentIndex(0)
+            self._set_names_source(str(path))
 
     def _import_snap(self, path: str | None = None):
         if not path:
@@ -965,12 +990,12 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, f"Could not read the snapshot:\n{e}")
             return
         self.chModel.set_layout(layout)
-        self.presetCombo.setCurrentIndex(0)
+        self._set_names_source(str(path))
         self.statusLabel.setText(f"Names from {Path(path).name} · check them before extracting")
 
     def _clear_layout(self):
         self.chModel.set_layout(core.new_layout())
-        self.presetCombo.setCurrentIndex(0)
+        self._set_names_source("")
 
     # ── izvilkšana ───────────────────────────────────────────────────────────
 
