@@ -2,7 +2,7 @@
 
 Splits Behringer WING SD card (X-LIVE) recordings into individual WAV tracks, with your channel names and stereo pairs. A macOS app, with a command-line version for scripting.
 
-![WING Tracks Extractor](docs/screenshot.png)
+![WING Tracks Extractor](docs/screenshot-3.2.png)
 
 - **Bit-exact:** tracks keep the recording's own format (24-bit PCM, 48 kHz) and are not converted.
 - **One read pass:** all tracks are written at once. Multi-file recordings (split at 4 GB) are joined automatically.
