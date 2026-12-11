@@ -352,6 +352,21 @@ class CheckDelegate(QStyledItemDelegate):
         style = opt.widget.style() if opt.widget else QApplication.style()
 
         if state is None or not checkable:
+            align = index.data(Qt.ItemDataRole.TextAlignmentRole)
+            centered = align is not None and \
+                Qt.AlignmentFlag(align) & Qt.AlignmentFlag.AlignHCenter
+            if opt.text and not centered:
+                # Teksts tajā pašā vietā kā rindās ar rūtiņu, nevis zem rūtiņas.
+                text, opt.text = opt.text, ""
+                style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+                opt.text = text
+                opt.rect = option.rect.adjusted(6 + self.BOX + self.GAP - 4, 0, 0, 0)
+                opt.backgroundBrush = QBrush()
+                opt.state &= ~QStyle.StateFlag.State_Selected
+                sel = option.state & QStyle.StateFlag.State_Selected
+                if sel:
+                    opt.palette.setColor(QPalette.ColorRole.Text,
+                                         option.palette.color(QPalette.ColorRole.HighlightedText))
             style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
             return
         text, opt.text = opt.text, ""
@@ -542,10 +557,11 @@ class MainWindow(QMainWindow):
         lv.setContentsMargins(0, 0, 0, 0)
         hdr = QHBoxLayout()
         hdr.addWidget(self._section_label("RECORDINGS"))
-        hdr.addStretch()
+        hdr.addSpacing(10)
         self.allRecsBox = QCheckBox("All")
         self.allRecsBox.clicked.connect(lambda on: self.recModel.set_all_checked(on))
         hdr.addWidget(self.allRecsBox)
+        hdr.addStretch()
         lv.addLayout(hdr)
         self.recView = QTableView()
         self.recView.setModel(self.recModel)
@@ -577,6 +593,7 @@ class MainWindow(QMainWindow):
             b.setToolTip("Which channel numbers (and names) the recording's tracks map to")
             self.cardGroup.addButton(b, i)
             hdr.addWidget(b)
+        self._style_card_buttons()
         self.cardGroup.idClicked.connect(lambda _: self._update_channel_view())
         hdr.addStretch()
         hdr.addWidget(QLabel("Names:"))
@@ -658,6 +675,35 @@ class MainWindow(QMainWindow):
         if icon.exists():
             self.setWindowIcon(QIcon(str(icon)))
         self.resize(980, 620)
+
+    def _style_card_buttons(self):
+        """macOS izvēlēto pārslēdzamo pogu iekrāso tikai aktīvā logā; neaktīvā
+        logā vai atslēgtai pogai abas izskatās vienādi. Tāpēc savs stils, kurā
+        izvēlētā poga vienmēr ir iekrāsota."""
+        pal = QApplication.palette()
+        accent = pal.color(QPalette.ColorRole.Accent)
+        text = pal.color(QPalette.ColorRole.Text)
+        line = QColor(text)
+        line.setAlphaF(0.25)
+        bg = QColor(text)
+        bg.setAlphaF(0.08)
+        rgba = lambda c: f"rgba({c.red()},{c.green()},{c.blue()},{c.alphaF():.2f})"
+        css = f"""
+            QPushButton {{ padding: 3px 12px; border-radius: 5px;
+                          border: 1px solid {rgba(line)}; background: {rgba(bg)};
+                          color: {text.name()}; }}
+            QPushButton:checked {{ background: {accent.name()}; border-color: {accent.name()};
+                                  color: white; font-weight: bold; }}
+            QPushButton:disabled {{ color: {rgba(line)}; }}
+            QPushButton:checked:disabled {{ color: rgba(255,255,255,0.7); }}
+        """
+        for b in (self.card1Btn, self.card2Btn):
+            b.setStyleSheet(css)
+
+    def changeEvent(self, e):
+        if e.type() == QEvent.Type.ApplicationPaletteChange and hasattr(self, "card1Btn"):
+            self._style_card_buttons()          # gaišais/tumšais režīms
+        super().changeEvent(e)
 
     @staticmethod
     def _section_label(text):
